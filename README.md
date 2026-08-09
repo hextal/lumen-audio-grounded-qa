@@ -100,3 +100,28 @@ When you're done (or your ~2 hours are up):
 **Timebox:** spend about 2 hours and submit what you have — please return within **5 days**.
 Build the slice you'd be proud to defend, and we'll walk through it together in a follow-up
 interview.
+
+---
+
+## Implementation notes (submission)
+
+[![ci](https://github.com/hextal/lumen-audio-grounded-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/hextal/lumen-audio-grounded-qa/actions/workflows/ci.yml)
+
+**Architecture** — `data/*.md` is split into title-prefixed paragraph chunks and embedded
+**locally** with fastembed (`bge-small-en-v1.5`, ONNX — no API key for retrieval); vectors
+live in a numpy matrix and are searched by cosine similarity (`rag.py`). `POST /ask`
+(`app.py`) retrieves top-3 chunks with a **two-layer refusal guardrail**: a similarity
+threshold gates generation (weak retrieval refuses without an LLM call), then the model —
+shown only the retrieved excerpts — must answer from them or return a `NOT_IN_KB` sentinel,
+which maps to the refusal contract. Chat goes through any OpenAI-compatible API via
+`llm.py` (OpenRouter by default; see `.env.example`). Full reasoning in `DECISIONS.md`.
+
+Extra commands beyond the ones above:
+
+```bash
+pip install -r requirements-dev.txt
+pytest                              # unit tests — LLM fully mocked, no key needed
+ruff check .                        # lint (also run in CI)
+python evals/run_eval.py            # golden-set eval against the running app
+python evals/run_eval.py --calibrate  # retrieval-score distribution, no key needed
+```

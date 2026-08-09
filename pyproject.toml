@@ -1,0 +1,12 @@
+# Tool configuration only — installs still go through requirements.txt.
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["smoke_test.py"]  # provided by the assessment; left untouched
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]

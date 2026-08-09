@@ -1,36 +1,85 @@
 # Decisions
 
-A short, honest record of how you approached this. Bullet points are fine — this doesn't
-need to be long, it needs to be real. It's the backbone of our conversation.
-
 ## Assumptions
 
-The brief is deliberately under-specified. What did you assume, and why?
-(e.g. who the user is, what "grounded" should mean, how strict the refusal should be.)
-
--
+- **The user is an end customer**, not an agent — so answers should be short, concrete
+  (keep the numbers and conditions), and a refusal should redirect to support rather than
+  apologise at length.
+- **"Grounded" means every claim is traceable to a retrieved excerpt.** The model only ever
+  sees retrieved chunks, never the question alone, and is instructed to keep numbers and
+  conditions exactly as written.
+- **Refusal should be biased toward declining.** For a policy bot, a confidently wrong
+  answer ("sure, free returns!") is worse than "contact support". I accepted a slightly
+  higher false-refusal risk to keep the leak rate at zero.
+- **`sources` = the files whose excerpts were shown to the model** when it answered. With
+  top-k=3 over a 6-doc KB this can occasionally over-cite a neighbouring file; I chose
+  honest-but-slightly-wide citations over model-attributed ones (which can hallucinate).
+- Graders run this with their own key, so I kept the chat side of `llm.py` OpenAI-compatible
+  and env-configured (OpenRouter by default; OpenAI/Azure work by changing `LLM_API_BASE`).
 
 ## What I built and prioritised
 
-What did you build first, and what does the working slice do?
+- **Retrieval**: paragraph chunks (title-prefixed for context), local ONNX embeddings via
+  fastembed (`bge-small-en-v1.5`), normalized vectors in a numpy matrix, cosine top-k.
+  Embeddings are local because OpenRouter has no embeddings endpoint — and it turns out to
+  be a nicer design anyway: retrieval is deterministic, free, and works offline.
+- **A two-layer refusal guardrail**, which is the heart of the brief:
+  1. *Similarity threshold before generation* — weak retrieval refuses without an LLM call.
+  2. *Sentinel after generation* — the model must answer only from the excerpts or reply
+     `NOT_IN_KB`, which the endpoint maps to the refusal contract (`sources: []`).
+- **An eval harness** (`evals/`): 12 in-KB + 6 out-of-KB golden questions scoring refusal
+  accuracy, false refusals, citation accuracy, and keyword grounding — plus a `--calibrate`
+  mode that prints the retrieval score distribution.
+- **Unit tests with the LLM fully mocked** (deterministic fake embeddings), so CI proves the
+  chunking/retrieval/guardrail logic with no secrets, plus a GitHub Actions workflow
+  (ruff + pytest + docker build).
 
--
+**Why two layers?** Calibration showed the score distributions *overlap*: "Can I pay in
+monthly installments?" (out-of-KB) scores 0.678 while "Do you ship to the United States?"
+(in-KB) scores 0.626 — no threshold separates them cleanly. So the threshold sits at 0.60,
+just under the in-KB minimum (zero false refusals; still refuses ~4/6 out-of-KB questions
+for free), and the sentinel layer catches the high-similarity leaks the threshold can't.
 
 ## What I cut, and why
 
-What did you consciously leave out given the ~2-hour timebox?
-
--
+- **Reranking / hybrid BM25+dense retrieval** — 6 single-paragraph docs don't have a recall
+  problem; this earns its complexity at hundreds of documents.
+- **A real vector DB** — numpy in memory is the right tool at this scale; the interface
+  (`build_index`/`retrieve`) is where pgvector/Qdrant would slot in.
+- **Model-attributed citations** (asking the model which excerpts it used) — better citation
+  precision, but adds a parsable-output failure mode; retrieval-derived sources are robust.
+- **Conversation history, streaming, auth, rate limiting** — real product features, not what
+  this exercise is testing.
+- **LLM-as-judge evals** — keyword/citation checks are cruder but deterministic and free;
+  a judge is the natural next step once answers get long enough that keywords mislead.
 
 ## How I'd know it works
 
-How would you evaluate this — beyond "it ran"? What would you measure?
-
--
+- `python evals/run_eval.py` against the running app. Current results: **6/6 out-of-KB
+  refused, 0 false refusals, 12/12 correct citations, 12/12 keyword-grounded.** The golden
+  set is small, but it turns "seems fine" into numbers and catches regressions when the
+  threshold, prompt, or model changes.
+- `pytest` covers the logic that must never regress silently: source attribution in
+  chunking, threshold filtering, the sentinel → refusal mapping, and that a below-threshold
+  question **never reaches the LLM**.
+- In production I'd track the same metrics on real traffic: refusal rate, retrieval score
+  distributions, and human-labelled samples of answered questions (grounded? cited right?).
 
 ## With more time / to take it to production
 
-What are the next things you'd do, and what would change to run this for real
-(multiple clients, real volume, reliability, cost)?
-
--
+- **Eval gate in CI**: run the golden set against a live key on merge, fail on any leak or
+  false refusal; grow the set from real customer questions (especially near-misses like the
+  installments one).
+- **Retrieval upgrades as the KB grows**: hybrid BM25 + dense with a reranker, chunk-level
+  citation spans, and a document sync pipeline instead of load-at-startup.
+- **Serving**: gunicorn behind a reverse proxy (Flask dev server is single-threaded),
+  request timeouts/retries on the LLM call, response caching for repeated questions.
+- **Observability**: structured logs of question → retrieved chunks + scores → answer,
+  traces (OTel/Langfuse), alerting on refusal-rate drift — that drift is usually how you
+  find KB gaps.
+- **Multi-client (this is an agency setting)**: per-client KB namespaces and threshold
+  calibration, since the score distribution — and therefore the guardrail — shifts with
+  each client's corpus and embedding model choice.
+- **Cost/latency**: answers are 1–3 sentences from a small model with local embeddings, so
+  per-query cost is already ~fractions of a cent; the lever that matters is caching and
+  skipping generation entirely on threshold refusals (already in).

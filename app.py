@@ -1,42 +1,61 @@
 """
 Lumen Audio — grounded Q&A over a knowledge base.
 
-This skeleton runs as-is and returns a stub response. Your job is to fill in the
-RAG logic where marked TODO:
-  1. chunk + index the documents in data/
-  2. retrieve the most relevant chunk(s) for a question
-  3. generate a grounded answer WITH a citation to the source file
-  4. decline gracefully when the question isn't covered by the KB
+RAG pipeline:
+  1. data/*.md is chunked per paragraph and embedded locally (rag.py + llm.py)
+  2. /ask retrieves the top chunks by cosine similarity
+  3. a similarity threshold gates generation: weak retrieval -> refuse without
+     calling the LLM (guardrail layer 1)
+  4. the model answers ONLY from the retrieved excerpts, or returns a NOT_IN_KB
+     sentinel which we map to the same refusal (guardrail layer 2)
 
-Helpers for embeddings and chat completion are in llm.py.
 Run with:  python app.py
 """
 
 import os
-import glob
-from flask import Flask, request, jsonify
 
-import llm  # embed() and complete() — see llm.py
+from flask import Flask, jsonify, request
+
+import llm
+import rag
 
 app = Flask(__name__)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "3"))
+THRESHOLD = float(os.environ.get("RETRIEVAL_THRESHOLD", "0.6"))
+
+REFUSAL = (
+    "Sorry — I can only answer questions covered by Lumen Audio's policy "
+    "documentation, and I couldn't find an answer to this one there. "
+    "Please contact our support team for help."
+)
+
+NOT_IN_KB = "NOT_IN_KB"
+
+SYSTEM_PROMPT = (
+    "You are a customer-support assistant for Lumen Audio, a consumer-audio brand. "
+    "Answer the customer's question using ONLY the policy excerpts provided in the "
+    "user message.\n"
+    "Rules:\n"
+    f"1. If the excerpts do not contain the information needed to answer, reply with "
+    f"exactly {NOT_IN_KB} and nothing else.\n"
+    "2. Never use outside knowledge, never guess, and never invent policy details.\n"
+    "3. Be concise (1–3 sentences) and keep concrete numbers, timeframes, and "
+    "conditions exactly as stated in the excerpts."
+)
+
+DOCUMENTS = rag.load_documents(DATA_DIR)
+
+_index = None
 
 
-def load_documents():
-    """Load every markdown article in data/ as (source_name, text)."""
-    docs = []
-    for path in sorted(glob.glob(os.path.join(DATA_DIR, "*.md"))):
-        with open(path, "r", encoding="utf-8") as f:
-            docs.append((os.path.basename(path), f.read().strip()))
-    return docs
-
-
-# Load once at startup. The candidate decides how to chunk/index from here.
-DOCUMENTS = load_documents()
-
-# TODO: build your index here (chunk the documents, embed them with llm.embed(),
-# and keep the vectors in memory — numpy is fine).
+def get_index():
+    """Build the in-memory vector index on first use (lazy so tests can mock llm)."""
+    global _index
+    if _index is None:
+        _index = rag.build_index(rag.chunk_documents(DOCUMENTS))
+    return _index
 
 
 @app.route("/health")
@@ -51,19 +70,24 @@ def ask():
     if not question:
         return jsonify({"error": "send JSON like {\"question\": \"...\"}"}), 400
 
-    # ------------------------------------------------------------------
-    # TODO: replace this stub with real retrieval-augmented generation.
-    #   - retrieve the most relevant chunk(s) for `question`
-    #   - if nothing is relevant enough, return an "I don't know" response
-    #   - otherwise call llm.complete(...) to answer using ONLY the retrieved
-    #     context, and return the source filename as the citation
-    # ------------------------------------------------------------------
-    return jsonify({
-        "answer": "Not implemented yet — this is the stub.",
-        "sources": [],
-        "available_sources": [name for name, _ in DOCUMENTS],
-    })
+    hits = rag.retrieve(question, get_index(), k=TOP_K, threshold=THRESHOLD)
+    if not hits:
+        return jsonify({"answer": REFUSAL, "sources": []})
+
+    context = "\n\n".join(f"[source: {c.source}]\n{c.text}" for _, c in hits)
+    user_msg = f"Policy excerpts:\n\n{context}\n\nCustomer question: {question}"
+    try:
+        answer = llm.complete(SYSTEM_PROMPT, user_msg).strip()
+    except llm.LLMError as e:
+        return jsonify({"error": f"upstream LLM error: {e}"}), 502
+
+    if NOT_IN_KB in answer:
+        return jsonify({"answer": REFUSAL, "sources": []})
+
+    sources = list(dict.fromkeys(c.source for _, c in hits))
+    return jsonify({"answer": answer, "sources": sources})
 
 
 if __name__ == "__main__":
+    get_index()  # warm the index before serving
     app.run(host="0.0.0.0", port=5000)

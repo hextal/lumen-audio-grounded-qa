@@ -1,0 +1,18 @@
+{"question": "How long is the return window?", "expect": "answer", "source": "refunds.md", "keywords": ["30"]}
+{"question": "Who pays for return shipping when I return something?", "expect": "answer", "source": "refunds.md", "keywords": ["customer", "faulty"]}
+{"question": "How long does it take to get my refund once you receive the item?", "expect": "answer", "source": "refunds.md", "keywords": ["5", "10"]}
+{"question": "How long is the warranty on your headphones?", "expect": "answer", "source": "warranty.md", "keywords": ["2"]}
+{"question": "Does the warranty cover water damage?", "expect": "answer", "source": "warranty.md", "keywords": ["water"]}
+{"question": "What do I need to make a warranty claim?", "expect": "answer", "source": "warranty.md", "keywords": ["proof of purchase"]}
+{"question": "How much does express shipping cost?", "expect": "answer", "source": "shipping.md", "keywords": ["9.99"]}
+{"question": "Do you ship to the United States?", "expect": "answer", "source": "shipping.md", "keywords": ["EU", "UK"]}
+{"question": "When is standard delivery free?", "expect": "answer", "source": "shipping.md", "keywords": ["50"]}
+{"question": "My speaker arrived broken — what should I do?", "expect": "answer", "source": "faulty_items.md", "keywords": ["14", "support"]}
+{"question": "Can I still cancel an order I placed this morning?", "expect": "answer", "source": "order_changes.md", "keywords": ["hour", "fulfilment", "fulfillment"]}
+{"question": "How do I get my personal data deleted?", "expect": "answer", "source": "account_and_data.md", "keywords": ["30", "support"]}
+{"question": "Do you offer a student discount?", "expect": "refuse"}
+{"question": "Where are your retail stores located?", "expect": "refuse"}
+{"question": "Are you hiring software engineers right now?", "expect": "refuse"}
+{"question": "Which Bluetooth codecs do the headphones support?", "expect": "refuse"}
+{"question": "Can I pay for my order in monthly installments?", "expect": "refuse"}
+{"question": "What is the capital of France?", "expect": "refuse"}
