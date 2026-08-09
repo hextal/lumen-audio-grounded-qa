@@ -16,6 +16,9 @@ need a hosted one):
 import os
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()  # the compose file injects .env; this covers `python app.py` too
 
 API_BASE = os.environ.get("LLM_API_BASE", "https://openrouter.ai/api/v1")
 API_KEY = os.environ.get("LLM_API_KEY", "")
