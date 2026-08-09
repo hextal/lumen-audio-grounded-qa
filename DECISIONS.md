@@ -55,10 +55,15 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
 
 ## How I'd know it works
 
-- `python evals/run_eval.py` against the running app. Current results: **6/6 out-of-KB
+- `python evals/run_eval.py` against the running app. Final results: **6/6 out-of-KB
   refused, 0 false refusals, 12/12 correct citations, 12/12 keyword-grounded.** The golden
   set is small, but it turns "seems fine" into numbers and catches regressions when the
   threshold, prompt, or model changes.
+- It already earned its keep once: the first run false-refused "Do you ship to the United
+  States?" — retrieval passed (0.626), but the strict prompt made the model treat the
+  inference from "ships to the EU and UK only" as outside knowledge. That drove prompt
+  rule 2 (a stated exclusive scope answers questions outside it), verified against the
+  installments question to confirm the leak guardrail still holds.
 - `pytest` covers the logic that must never regress silently: source attribution in
   chunking, threshold filtering, the sentinel → refusal mapping, and that a below-threshold
   question **never reaches the LLM**.

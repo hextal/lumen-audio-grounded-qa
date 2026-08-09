@@ -40,8 +40,12 @@ SYSTEM_PROMPT = (
     "Rules:\n"
     f"1. If the excerpts do not contain the information needed to answer, reply with "
     f"exactly {NOT_IN_KB} and nothing else.\n"
-    "2. Never use outside knowledge, never guess, and never invent policy details.\n"
-    "3. Be concise (1–3 sentences) and keep concrete numbers, timeframes, and "
+    "2. A stated policy scope answers questions about anything outside it: if an excerpt "
+    "says a service or condition applies 'only' to certain regions, items, or timeframes, "
+    "then for anything else the grounded answer is that it is not offered or covered, "
+    f"citing the stated scope. Do not reply {NOT_IN_KB} in that case.\n"
+    "3. Never use outside knowledge, never guess, and never invent policy details.\n"
+    "4. Be concise (1–3 sentences) and keep concrete numbers, timeframes, and "
     "conditions exactly as stated in the excerpts."
 )
 
