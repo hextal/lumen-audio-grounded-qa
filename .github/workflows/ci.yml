@@ -3,6 +3,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch: # manual redeploy, e.g. after rotating the API key
 
 jobs:
   lint-and-test:
@@ -25,3 +26,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Docker image builds
         run: docker build -t lumen-qa .
+
+  # Render's own auto-deploy is off (see render.yaml), so this is the only path
+  # to production — a red build can never reach the public URL.
+  deploy:
+    needs: [lint-and-test, docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        # Skips rather than fails when the secret is absent, so pushes made
+        # before the Render service exists still go green.
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK not set — skipping deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "Deploy triggered."

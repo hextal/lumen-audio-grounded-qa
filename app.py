@@ -9,7 +9,12 @@ RAG pipeline:
   4. the model answers ONLY from the retrieved excerpts, or returns a NOT_IN_KB
      sentinel which we map to the same refusal (guardrail layer 2)
 
-Serves the JSON contract at POST /ask and a small chat UI at GET /.
+Routes:
+  POST /ask           the JSON contract — question in, grounded answer + sources out
+  GET  /health        liveness and knowledge-base size
+  GET  /openapi.yaml  the hand-written API contract
+  GET  /              Swagger UI over that contract
+  GET  /support       the chat UI, built from the separate Vue project in frontend/
 
 Run with:  python app.py
 """
@@ -18,12 +23,15 @@ import os
 import time
 from collections import deque
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, request, send_from_directory
 
 import llm
 import rag
 
-app = Flask(__name__)
+# The frontend is a separate Vue project (frontend/) that builds into static/.
+# Flask's default static handler serves the hashed assets, which is why Vite is
+# configured with base='/static/' — same origin, one container, no CORS.
+app = Flask(__name__, static_folder="static")
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "3"))
@@ -86,10 +94,43 @@ def _rate_limited(client):
     return False
 
 
+def _serve_built(page, alternative):
+    """Serve a page from the frontend build, or say how to produce it.
+
+    static/ is a build artifact (gitignored), so a fresh clone has nothing to
+    serve until the frontend is built. Explaining that beats a bare 404 — and it
+    keeps the API, the tests, and `python app.py` usable without Node installed.
+    """
+    if not os.path.exists(os.path.join(app.static_folder, page)):
+        return (
+            f"Frontend not built. Run `npm ci && npm run build` in frontend/, "
+            f"or {alternative}.",
+            200,
+            {"Content-Type": "text/plain; charset=utf-8"},
+        )
+    return send_from_directory(app.static_folder, page)
+
+
 @app.route("/")
 def home():
-    """Minimal chat UI so the endpoint can be used without curl."""
-    return render_template("index.html")
+    """Swagger UI over /openapi.yaml — the service leads with its contract."""
+    return _serve_built("index.html", "read openapi.yaml directly")
+
+
+@app.route("/support")
+def support():
+    """The Vue chat UI, for exercising /ask without curl."""
+    return _serve_built("support.html", "use the API directly at POST /ask")
+
+
+@app.route("/openapi.yaml")
+def openapi():
+    """Serve the API contract. Hand-written and version-controlled, not generated."""
+    return send_from_directory(
+        os.path.dirname(os.path.abspath(__file__)),
+        "openapi.yaml",
+        mimetype="application/yaml",
+    )
 
 
 @app.route("/health")

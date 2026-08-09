@@ -1,0 +1,36 @@
+/* Swagger UI ships its own (light-only) stylesheet. This only trims the parts
+   that don't apply here — the topbar's spec-URL picker is noise when the page
+   serves exactly one spec — and adds a link back to the chat UI. */
+body.docs {
+  display: block;
+  background: #fafafa;
+}
+
+.swagger-ui .topbar {
+  display: none;
+}
+
+.swagger-ui .info {
+  margin: 22px 0 28px;
+}
+
+.swagger-ui .info .title {
+  font-size: 30px;
+}
+
+nav {
+  border-top: 4px solid #2f6df6;
+  padding: 14px 20px 0;
+  max-width: 1460px;
+  margin: 0 auto;
+}
+
+nav a {
+  font: 13px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #4990e2;
+  text-decoration: none;
+}
+
+nav a:hover {
+  text-decoration: underline;
+}

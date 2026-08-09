@@ -1,0 +1,55 @@
+/* Theme tokens and page shell. Component-specific styles live in the scoped
+   <style> block of the component that owns them. */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --ink: #16181d;
+  --muted: #6b7280;
+  --line: #e3e6ea;
+  --accent: #2f6df6;
+  --you-bg: #2f6df6;
+  --you-ink: #ffffff;
+  --refuse-bg: #fdf6ec;
+  --refuse-line: #e8d3ac;
+  --error-ink: #b3261e;
+  --online: #1f9d55;
+  --shell: #eceef1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161a;
+    --panel: #1c1f25;
+    --ink: #e8eaed;
+    --muted: #9aa0a8;
+    --line: #2c3138;
+    --accent: #6f9bff;
+    --you-bg: #3b6fd4;
+    --you-ink: #ffffff;
+    --refuse-bg: #2a2418;
+    --refuse-line: #4d4227;
+    --error-ink: #f2b8b5;
+    --online: #3ecf7e;
+    --shell: #0e1013;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The shell sits behind the chat column so it reads as a support panel rather
+   than a page that happens to contain messages. */
+body {
+  margin: 0;
+  background: var(--shell);
+  color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+#app {
+  display: contents;
+}

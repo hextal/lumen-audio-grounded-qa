@@ -12,10 +12,13 @@ It checks three things against the response contract in the README:
 Treat warnings as hints, not hard failures.
 """
 
+import os
 import sys
 import requests
 
-BASE = "http://localhost:5000"
+# Override to point the same checks at a deployed instance, e.g.
+#   SMOKE_BASE=https://lumen-qa.onrender.com python smoke_test.py
+BASE = os.environ.get("SMOKE_BASE", "http://localhost:5000")
 
 
 def ask(question):

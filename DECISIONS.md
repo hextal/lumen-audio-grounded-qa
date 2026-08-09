@@ -48,8 +48,9 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
   (`build_index`/`retrieve`) is where pgvector/Qdrant would slot in.
 - **Model-attributed citations** (asking the model which excerpts it used) — better citation
   precision, but adds a parsable-output failure mode; retrieval-derived sources are robust.
-- **Conversation history, streaming, auth, rate limiting** — real product features, not what
-  this exercise is testing.
+- **Conversation history, streaming, auth** — real product features, not what this exercise is
+  testing. (Rate limiting was also cut here, then added later when the app was deployed
+  publicly — see below.)
 - **LLM-as-judge evals** — keyword/citation checks are cruder but deterministic and free;
   a judge is the natural next step once answers get long enough that keywords mislead.
 
@@ -88,3 +89,31 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
 - **Cost/latency**: answers are 1–3 sentences from a small model with local embeddings, so
   per-query cost is already ~fractions of a cent; the lever that matters is caching and
   skipping generation entirely on threshold refusals (already in).
+
+## Added after the timebox
+
+The sections above describe the ~2-hour submission. Everything below was added afterwards, to
+make the work testable by someone other than me. **The retrieval, the guardrail, and the `/ask`
+contract are unchanged** — these are all clients of, or scaffolding around, that same core.
+
+- **A chat UI** (`GET /support`) — a Vue 3 + Vite app in `frontend/`, built into `static/` and
+  served by Flask on the same origin, so there is no CORS layer and it stays one container. It
+  renders a refusal (`sources: []`) visibly differently from a cited answer, which makes the
+  guardrail demonstrable rather than something you infer from an empty array.
+- **An OpenAPI spec** (`openapi.yaml`, Swagger UI at `GET /`) — hand-written rather than
+  generated, so it stays readable and adds no Python dependency. `tests/test_openapi.py` asserts
+  it can't drift from the app: documented paths must exist, real routes must be documented, and
+  the refusal contract must stay documented as `sources: []`.
+- **Rate limiting** — listed under "What I cut" above, and correctly so for a local exercise. It
+  became necessary the moment the app was deployed publicly on a personal API key: an
+  unauthenticated `/ask` spends real credits. It's a per-process in-memory sliding window
+  (`RATE_LIMIT_PER_MINUTE`, default 10/IP), which is right for one small instance and explicitly
+  not a substitute for a gateway limiter if this scaled out.
+- **Deployment** — Docker multi-stage (Node builds the frontend, Python serves it) behind
+  gunicorn, with GitHub Actions gating the release: lint, tests and a Docker build must all pass
+  before the deploy is triggered. On a 512MB free instance, one worker with threads keeps a
+  single copy of the ONNX model resident.
+
+Worth being explicit about the trade: this is more surface area than the brief asked for, and
+more than I'd add if the goal were purely to demonstrate the retrieval slice. The core is still
+the two-layer guardrail described above.

@@ -71,10 +71,46 @@ def test_rate_limit_returns_429_once_the_window_is_spent(client, monkeypatch):
     assert ask().status_code == 429
 
 
-def test_home_serves_the_chat_ui(client):
+def test_root_serves_the_api_reference(client, monkeypatch, tmp_path):
+    (tmp_path / "index.html").write_text("<div id=swagger></div>", encoding="utf-8")
+    monkeypatch.setattr(app_module.app, "static_folder", str(tmp_path))
     res = client.get("/")
     assert res.status_code == 200
-    assert b"Lumen Audio" in res.data
+    assert b"<div id=swagger></div>" in res.data
+
+
+def test_support_serves_the_chat_ui(client, monkeypatch, tmp_path):
+    (tmp_path / "support.html").write_text("<div id=app></div>", encoding="utf-8")
+    monkeypatch.setattr(app_module.app, "static_folder", str(tmp_path))
+    res = client.get("/support")
+    assert res.status_code == 200
+    assert b"<div id=app></div>" in res.data
+
+
+@pytest.mark.parametrize("path", ["/", "/support"])
+def test_pages_explain_how_to_build_when_the_frontend_is_missing(
+    client, monkeypatch, tmp_path, path
+):
+    monkeypatch.setattr(app_module.app, "static_folder", str(tmp_path))  # empty
+    res = client.get(path)
+    assert res.status_code == 200
+    assert b"npm run build" in res.data
+
+
+def test_docs_route_is_gone(client):
+    """Swagger UI moved to /; the old path is deliberately not kept as an alias."""
+    assert client.get("/docs").status_code == 404
+
+
+def test_root_does_not_accept_post(client):
+    """Guards the API contract: / is a page, /ask is the endpoint."""
+    assert client.post("/", json={"question": "How long is the return window?"}).status_code == 405
+
+
+def test_openapi_spec_is_served(client):
+    res = client.get("/openapi.yaml")
+    assert res.status_code == 200
+    assert b"openapi: 3." in res.data
 
 
 def test_health_reports_real_documents():

@@ -1,0 +1,21 @@
+# Keeps `COPY . .` from baking local-only artifacts into the image. Without
+# this, the 181MB .venv and the .env (with its API key) end up in a layer.
+.env
+.venv/
+venv/
+node_modules/
+frontend/node_modules/
+
+# Build output — the image gets this from the `ui` stage, not the host.
+static/
+frontend/dist/
+
+.git/
+.github/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.model_cache/
+.idea/
+.vscode/

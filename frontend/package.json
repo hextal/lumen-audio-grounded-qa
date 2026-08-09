@@ -1,0 +1,20 @@
+{
+  "name": "lumen-qa-frontend",
+  "version": "1.0.0",
+  "description": "Chat UI for the Lumen Audio grounded Q&A API",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "swagger-ui-dist": "^5.32.12",
+    "vue": "^3.5.41"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.8",
+    "vite": "^8.2.1"
+  }
+}

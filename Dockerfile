@@ -1,3 +1,13 @@
+# Stage 1: build the Vue frontend. Dependencies are installed before the source
+# is copied so a source-only change reuses the cached npm layer.
+FROM node:22-alpine AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 2: the API, which also serves the built frontend.
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /app
@@ -8,6 +18,8 @@ RUN uv pip install --system --no-cache -r requirements.txt
 # fast and needs no network for retrieval.
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 COPY . .
+# After COPY . . — reversed, the source copy would clobber the build output.
+COPY --from=ui /static ./static
 EXPOSE 5000
 # gunicorn rather than the Flask dev server; --preload + WARM_INDEX builds the
 # vector index once at startup. One worker with threads (not multiple workers)

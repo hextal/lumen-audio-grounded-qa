@@ -1,0 +1,168 @@
+openapi: 3.0.3
+
+info:
+  title: Lumen Audio — grounded Q&A API
+  version: 1.0.0
+  description: |
+    Answers customer questions **only** from Lumen Audio's policy knowledge base
+    (`data/*.md`), citing the source article, and declining rather than guessing
+    when the question isn't covered.
+
+    ### The refusal contract
+
+    `POST /ask` always returns `200` with an `answer` and a `sources` list.
+    **An empty `sources` array is the refusal signal** — it means the question
+    could not be answered from the knowledge base, and `answer` holds a refusal
+    message rather than a policy answer. Clients should treat `sources: []` as
+    "not answered", never as "answered without citations".
+
+    A refusal can be produced by either guardrail layer: retrieval scoring below
+    the similarity threshold (no LLM call is made at all), or the model itself
+    reporting that the retrieved excerpts don't contain the answer.
+
+servers:
+  - url: /
+    description: Same origin as this documentation page
+
+tags:
+  - name: Q&A
+    description: The grounded question-answering endpoint
+  - name: Ops
+    description: Health and readiness
+
+paths:
+  /ask:
+    post:
+      tags: [Q&A]
+      summary: Ask a question about Lumen Audio policy
+      description: |
+        Retrieves the most similar policy excerpts and answers from them alone.
+        Returns a refusal with `sources: []` when the knowledge base doesn't
+        cover the question.
+      operationId: ask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+            examples:
+              covered:
+                summary: A question the knowledge base covers
+                value:
+                  question: How long is the return window?
+              notCovered:
+                summary: A question it doesn't
+                value:
+                  question: Do you offer student discounts?
+      responses:
+        '200':
+          description: |
+            Answered, or declined. Check `sources` to tell which — a non-empty
+            list means the answer is grounded in those articles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskResponse'
+              examples:
+                grounded:
+                  summary: Grounded answer with citations
+                  value:
+                    answer: Lumen Audio offers a 30-day return window from the date of delivery for a full refund.
+                    sources: [refunds.md, faulty_items.md, order_changes.md]
+                refusal:
+                  summary: Not covered by the knowledge base
+                  value:
+                    answer: Sorry — I can only answer questions covered by Lumen Audio's policy documentation, and I couldn't find an answer to this one there. Please contact our support team for help.
+                    sources: []
+        '400':
+          description: The request body had no non-empty `question`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'send JSON like {"question": "..."}'
+        '429':
+          description: |
+            Rate limit exceeded. Capped per client IP per minute via
+            `RATE_LIMIT_PER_MINUTE` (default 10), because answering costs real
+            API credits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Too many questions — try again in a minute.
+        '502':
+          description: The upstream chat completion API failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'upstream LLM error: chat completion failed: ...'
+
+  /health:
+    get:
+      tags: [Ops]
+      summary: Liveness check and knowledge-base size
+      operationId: health
+      responses:
+        '200':
+          description: The service is up and reports how many articles it loaded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                ok: true
+                documents_loaded: 6
+
+components:
+  schemas:
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          description: The customer's question, in natural language.
+          example: How long is the return window?
+
+    AskResponse:
+      type: object
+      required: [answer, sources]
+      properties:
+        answer:
+          type: string
+          description: |
+            The grounded answer, or the refusal message when `sources` is empty.
+        sources:
+          type: array
+          description: |
+            Filenames of the knowledge-base articles whose excerpts were shown to
+            the model. **Empty means the question was declined.** These are the
+            retrieved sources rather than model-attributed ones, so the list can
+            occasionally be wider than the sentence that answered the question.
+          items:
+            type: string
+            example: refunds.md
+
+    Health:
+      type: object
+      required: [ok, documents_loaded]
+      properties:
+        ok:
+          type: boolean
+        documents_loaded:
+          type: integer
+          description: Number of markdown articles loaded from data/.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

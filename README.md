@@ -116,10 +116,18 @@ shown only the retrieved excerpts — must answer from them or return a `NOT_IN_
 which maps to the refusal contract. Chat goes through any OpenAI-compatible API via
 `llm.py` (OpenRouter by default; see `.env.example`). Full reasoning in `DECISIONS.md`.
 
-**Chat UI** — `GET /` serves a small dependency-free chat page (`templates/index.html`), so
-the endpoint can be used without curl. Answers render with their citations; a refusal
-(`sources: []`) renders visibly differently, which makes the guardrail easy to demo. The
-JSON contract at `POST /ask` is unchanged — the page is just a client of it.
+**Chat UI** — `GET /support` serves a support-desk chat page, built from the separate Vue 3 +
+Vite project in `frontend/`, so the endpoint can be used without curl. Answers render with their
+citations; a refusal (`sources: []`) renders visibly differently, which makes the guardrail easy
+to demo. The JSON contract at `POST /ask` is unchanged — the page is just a client of it.
+
+**API reference** — the contract lives in `openapi.yaml` (OpenAPI 3.0.3, hand-written and
+version-controlled rather than generated), served at `GET /openapi.yaml` with Swagger UI over it
+at **`GET /`** — the service leads with its contract, and the chat lives at `/support`. Swagger
+UI is bundled from npm as a separate Vite entry point, so it works offline with no CDN and chat
+visitors never download it. `tests/test_openapi.py` asserts the spec can't drift: every
+documented path and method must exist on the app, every JSON route must be documented, and the
+refusal contract must stay documented as `sources: []`.
 
 **Rate limiting** — `/ask` spends real API credits, so it's capped at
 `RATE_LIMIT_PER_MINUTE` (default 10) per IP via an in-memory sliding window, returning 429
@@ -138,6 +146,21 @@ python evals/run_eval.py --calibrate  # retrieval-score distribution, no key nee
 
 ### Deploying it
 
-The container runs gunicorn (not the Flask dev server) and honours `$PORT`, so it deploys
-as-is to any Docker host. `render.yaml` is a Render blueprint for the no-CLI path: point
-Render at this repo, and it prompts for `LLM_API_KEY` and stores it as a secret.
+The container runs gunicorn (not the Flask dev server) and honours `$PORT`, so it deploys as-is
+to any Docker host. `render.yaml` is a Render blueprint for the no-CLI path: point Render at this
+repo and it prompts for `LLM_API_KEY`, storing it as a secret.
+
+Releases are gated by CI. Render's own auto-deploy is disabled (`autoDeploy: false`); instead the
+`deploy` job in `.github/workflows/ci.yml` pings a Render deploy hook — held in the
+`RENDER_DEPLOY_HOOK` repo secret — and only after lint, unit tests and the Docker build have all
+passed on `main`. A red build cannot reach the public URL.
+
+Once deployed, the same checks run against it:
+
+```bash
+SMOKE_BASE=https://<service>.onrender.com python smoke_test.py
+```
+
+**Note on the free tier:** the instance sleeps after 15 minutes idle, so the first request after
+a quiet period takes roughly a minute to wake and rebuild the index. That's the platform, not the
+app — subsequent requests are fast.

@@ -7,6 +7,10 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /health
+    # Render would otherwise deploy on every push, bypassing CI. Deploys are
+    # triggered by the GitHub Actions deploy hook instead, only once lint,
+    # tests and the Docker build have all passed.
+    autoDeploy: false
     envVars:
       - key: LLM_API_KEY
         sync: false
