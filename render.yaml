@@ -1,0 +1,21 @@
+# Render blueprint — deploys the Dockerfile straight from this GitHub repo, so
+# no deploy CLI is needed. LLM_API_KEY is deliberately sync:false: Render will
+# prompt for it and store it as a secret rather than keeping it in git.
+services:
+  - type: web
+    name: lumen-qa
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_API_BASE
+        value: https://openrouter.ai/api/v1
+      - key: LLM_CHAT_MODEL
+        value: openai/gpt-4o-mini
+      - key: RETRIEVAL_THRESHOLD
+        value: "0.6"
+      # Public URL on a personal API key — keep the brake on.
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "10"

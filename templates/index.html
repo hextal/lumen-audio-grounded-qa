@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Audio — policy assistant</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --ink: #16181d;
+    --muted: #6b7280;
+    --line: #e3e6ea;
+    --accent: #2f6df6;
+    --you-bg: #2f6df6;
+    --you-ink: #ffffff;
+    --refuse-bg: #fdf6ec;
+    --refuse-line: #e8d3ac;
+    --error-ink: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1c1f25;
+      --ink: #e8eaed;
+      --muted: #9aa0a8;
+      --line: #2c3138;
+      --accent: #6f9bff;
+      --you-bg: #3b6fd4;
+      --you-ink: #ffffff;
+      --refuse-bg: #2a2418;
+      --refuse-line: #4d4227;
+      --error-ink: #f2b8b5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  main {
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 0 16px;
+  }
+  header {
+    padding: 20px 4px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .turn { display: flex; }
+  .turn.you { justify-content: flex-end; }
+  .bubble {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .you .bubble { background: var(--you-bg); color: var(--you-ink); border-bottom-right-radius: 4px; }
+  .bot .bubble {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 4px;
+  }
+  .bot.refused .bubble { background: var(--refuse-bg); border-color: var(--refuse-line); }
+  .bot.error .bubble { color: var(--error-ink); }
+  .sources { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sources .label { color: var(--muted); font-size: 12px; }
+  .cite {
+    font: 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    padding: 4px 7px;
+    border-radius: 999px;
+  }
+  .cite.none { font-style: italic; font-family: inherit; }
+  form {
+    display: flex;
+    gap: 8px;
+    padding: 12px 4px 20px;
+    border-top: 1px solid var(--line);
+  }
+  input, button {
+    font: inherit;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 10px 14px;
+  }
+  input {
+    flex: 1;
+    background: var(--panel);
+    color: var(--ink);
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border-color: transparent;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .dots::after {
+    content: "";
+    animation: dots 1.2s steps(4, end) infinite;
+  }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Lumen Audio — policy assistant</h1>
+    <p>Answers come only from the Lumen Audio knowledge base, with the source article cited.</p>
+  </header>
+
+  <div id="log" aria-live="polite">
+    <div class="turn bot">
+      <div class="bubble">Ask me about returns, warranty, shipping, faulty items, or changing an order.</div>
+    </div>
+  </div>
+
+  <form id="form" autocomplete="off">
+    <input id="q" placeholder="Ask a question…" required aria-label="Your question">
+    <button id="send" type="submit">Send</button>
+  </form>
+</main>
+
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("form");
+  const input = document.getElementById("q");
+  const send = document.getElementById("send");
+
+  function bubble(text, cls) {
+    const turn = document.createElement("div");
+    turn.className = "turn " + cls;
+    const b = document.createElement("div");
+    b.className = "bubble";
+    b.textContent = text;
+    turn.appendChild(b);
+    log.appendChild(turn);
+    log.scrollTop = log.scrollHeight;
+    return turn;
+  }
+
+  // sources === [] is the guardrail's refusal signal, so render it differently
+  // from a grounded answer rather than hiding the distinction.
+  function addCitations(turn, sources) {
+    const row = document.createElement("div");
+    row.className = "sources";
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = sources.length ? "source:" : "";
+    row.appendChild(label);
+    if (!sources.length) {
+      const none = document.createElement("span");
+      none.className = "cite none";
+      none.textContent = "not covered by the knowledge base";
+      row.appendChild(none);
+    } else {
+      for (const s of sources) {
+        const c = document.createElement("span");
+        c.className = "cite";
+        c.textContent = s;
+        row.appendChild(c);
+      }
+    }
+    turn.querySelector(".bubble").appendChild(row);
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+
+    bubble(question, "you");
+    input.value = "";
+    send.disabled = true;
+    const pending = bubble("thinking", "bot");
+    pending.querySelector(".bubble").classList.add("dots");
+
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json().catch(() => ({}));
+      pending.remove();
+
+      if (!res.ok) {
+        bubble(data.error || `Request failed (${res.status}).`, "bot error");
+      } else {
+        const sources = data.sources || [];
+        const turn = bubble(data.answer, "bot" + (sources.length ? "" : " refused"));
+        addCitations(turn, sources);
+      }
+    } catch (err) {
+      pending.remove();
+      bubble("Couldn't reach the server. Is it still running?", "bot error");
+    } finally {
+      send.disabled = false;
+      input.focus();
+    }
+  });
+
+  input.focus();
+</script>
+</body>
+</html>

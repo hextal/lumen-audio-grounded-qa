@@ -116,6 +116,16 @@ shown only the retrieved excerpts — must answer from them or return a `NOT_IN_
 which maps to the refusal contract. Chat goes through any OpenAI-compatible API via
 `llm.py` (OpenRouter by default; see `.env.example`). Full reasoning in `DECISIONS.md`.
 
+**Chat UI** — `GET /` serves a small dependency-free chat page (`templates/index.html`), so
+the endpoint can be used without curl. Answers render with their citations; a refusal
+(`sources: []`) renders visibly differently, which makes the guardrail easy to demo. The
+JSON contract at `POST /ask` is unchanged — the page is just a client of it.
+
+**Rate limiting** — `/ask` spends real API credits, so it's capped at
+`RATE_LIMIT_PER_MINUTE` (default 10) per IP via an in-memory sliding window, returning 429
+over the limit. Per-process and single-instance only; a real deployment would push this to a
+gateway.
+
 Extra commands beyond the ones above:
 
 ```bash
@@ -125,3 +135,9 @@ ruff check .                        # lint (also run in CI)
 python evals/run_eval.py            # golden-set eval against the running app
 python evals/run_eval.py --calibrate  # retrieval-score distribution, no key needed
 ```
+
+### Deploying it
+
+The container runs gunicorn (not the Flask dev server) and honours `$PORT`, so it deploys
+as-is to any Docker host. `render.yaml` is a Render blueprint for the no-CLI path: point
+Render at this repo, and it prompts for `LLM_API_KEY` and stores it as a secret.

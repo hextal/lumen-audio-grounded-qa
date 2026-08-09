@@ -14,6 +14,7 @@ def client(monkeypatch, fake_embeddings):
     monkeypatch.setattr(app_module, "DOCUMENTS", FAKE_DOCS)
     monkeypatch.setattr(app_module, "_index", None)  # rebuild index with fake vectors
     monkeypatch.setattr(app_module, "THRESHOLD", 0.8)
+    monkeypatch.setattr(app_module, "_hits", {})  # fresh rate-limit window per test
     return app_module.app.test_client()
 
 
@@ -57,6 +58,23 @@ def test_llm_failure_is_502(client, monkeypatch):
     monkeypatch.setattr(llm, "complete", fail)
     res = client.post("/ask", json={"question": "How long is the refund window?"})
     assert res.status_code == 502
+
+
+def test_rate_limit_returns_429_once_the_window_is_spent(client, monkeypatch):
+    monkeypatch.setattr(app_module, "RATE_LIMIT", 2)
+    monkeypatch.setattr(llm, "complete", lambda s, u: "The return window is 30 days.")
+    def ask():
+        return client.post("/ask", json={"question": "How long is the refund window?"})
+
+    assert ask().status_code == 200
+    assert ask().status_code == 200
+    assert ask().status_code == 429
+
+
+def test_home_serves_the_chat_ui(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert b"Lumen Audio" in res.data
 
 
 def test_health_reports_real_documents():

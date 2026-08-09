@@ -9,12 +9,16 @@ RAG pipeline:
   4. the model answers ONLY from the retrieved excerpts, or returns a NOT_IN_KB
      sentinel which we map to the same refusal (guardrail layer 2)
 
+Serves the JSON contract at POST /ask and a small chat UI at GET /.
+
 Run with:  python app.py
 """
 
 import os
+import time
+from collections import deque
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 
 import llm
 import rag
@@ -24,6 +28,12 @@ app = Flask(__name__)
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "3"))
 THRESHOLD = float(os.environ.get("RETRIEVAL_THRESHOLD", "0.6"))
+
+# /ask spends real API credits, so a public deployment needs some brake. This is
+# a per-process, in-memory sliding window — enough for a single-instance demo,
+# not a substitute for a real gateway limiter if this ever scaled out.
+RATE_LIMIT = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "10"))
+_hits = {}
 
 REFUSAL = (
     "Sorry — I can only answer questions covered by Lumen Audio's policy "
@@ -62,6 +72,26 @@ def get_index():
     return _index
 
 
+def _rate_limited(client):
+    """True if this client has already used its allowance for the last minute."""
+    if RATE_LIMIT <= 0:
+        return False
+    now = time.monotonic()
+    window = _hits.setdefault(client, deque())
+    while window and now - window[0] > 60:
+        window.popleft()
+    if len(window) >= RATE_LIMIT:
+        return True
+    window.append(now)
+    return False
+
+
+@app.route("/")
+def home():
+    """Minimal chat UI so the endpoint can be used without curl."""
+    return render_template("index.html")
+
+
 @app.route("/health")
 def health():
     return jsonify({"ok": True, "documents_loaded": len(DOCUMENTS)})
@@ -69,6 +99,9 @@ def health():
 
 @app.route("/ask", methods=["POST"])
 def ask():
+    if _rate_limited(request.remote_addr):
+        return jsonify({"error": "Too many questions — try again in a minute."}), 429
+
     payload = request.get_json(silent=True) or {}
     question = (payload.get("question") or "").strip()
     if not question:
@@ -92,6 +125,9 @@ def ask():
     return jsonify({"answer": answer, "sources": sources})
 
 
+if os.environ.get("WARM_INDEX") == "1":
+    get_index()  # under gunicorn --preload: build once in the master, pre-fork
+
 if __name__ == "__main__":
     get_index()  # warm the index before serving
-    app.run(host="0.0.0.0", port=5000)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))
