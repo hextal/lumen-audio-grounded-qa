@@ -2,12 +2,14 @@
 
 ## Assumptions
 
+- **We're allowed to use coding agents of our choice **, For full transparecny I used claude Code
+  as I normally would through out this project. The majority of the boilerplate as well as the documentation was created by cluade
+  but I hope my finishing touches are helpful.
+- **UI and OpenAPI/swagger documentation**, Possibly against my better judgement I did decide to deploy the application in order to demo
+  the app better. There is a small frontend with a chatbot as well as a swagger UI that allows you to make POST requests.
 - **The user is an end customer**, not an agent — so answers should be short, concrete
   (keep the numbers and conditions), and a refusal should redirect to support rather than
   apologise at length.
-- **"Grounded" means every claim is traceable to a retrieved excerpt.** The model only ever
-  sees retrieved chunks, never the question alone, and is instructed to keep numbers and
-  conditions exactly as written.
 - **Refusal should be biased toward declining.** For a policy bot, a confidently wrong
   answer ("sure, free returns!") is worse than "contact support". I accepted a slightly
   higher false-refusal risk to keep the leak rate at zero.
@@ -73,6 +75,11 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
 
 ## With more time / to take it to production
 
+- **Authentication**: I deployed the app with a UI to showcase and demo. I've set a limit on my openrouter to limit
+  spending but it would've been nice to add some sort of authentication mechanism for extra security. 
+- **Logging**: structured logs of question → retrieved chunks + scores → answer,
+  traces (OTel/Langfuse), alerting on refusal-rate drift — that drift is usually how you
+  find KB gaps.
 - **Eval gate in CI**: run the golden set against a live key on merge, fail on any leak or
   false refusal; grow the set from real customer questions (especially near-misses like the
   installments one).
@@ -80,9 +87,6 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
   citation spans, and a document sync pipeline instead of load-at-startup.
 - **Serving**: gunicorn behind a reverse proxy (Flask dev server is single-threaded),
   request timeouts/retries on the LLM call, response caching for repeated questions.
-- **Observability**: structured logs of question → retrieved chunks + scores → answer,
-  traces (OTel/Langfuse), alerting on refusal-rate drift — that drift is usually how you
-  find KB gaps.
 - **Multi-client (this is an agency setting)**: per-client KB namespaces and threshold
   calibration, since the score distribution — and therefore the guardrail — shifts with
   each client's corpus and embedding model choice.
@@ -92,9 +96,7 @@ for free), and the sentinel layer catches the high-similarity leaks the threshol
 
 ## Added after the timebox
 
-The sections above describe the ~2-hour submission. Everything below was added afterwards, to
-make the work testable by someone other than me. **The retrieval, the guardrail, and the `/ask`
-contract are unchanged** — these are all clients of, or scaffolding around, that same core.
+Unfortunately I went a little over the alloted time for the sake of making things easier to test and demo. 
 
 - **A chat UI** (`GET /support`) — a Vue 3 + Vite app in `frontend/`, built into `static/` and
   served by Flask on the same origin, so there is no CORS layer and it stays one container. It
@@ -116,7 +118,3 @@ contract are unchanged** — these are all clients of, or scaffolding around, th
   lint, tests and a Docker build have all passed on `main` — a red build can't reach the public
   URL. On a 512MB free instance, one worker with threads keeps a single copy of the ONNX model
   resident.
-
-Worth being explicit about the trade: this is more surface area than the brief asked for, and
-more than I'd add if the goal were purely to demonstrate the retrieval slice. The core is still
-the two-layer guardrail described above.
