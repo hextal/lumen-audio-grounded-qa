@@ -110,9 +110,12 @@ contract are unchanged** — these are all clients of, or scaffolding around, th
   (`RATE_LIMIT_PER_MINUTE`, default 10/IP), which is right for one small instance and explicitly
   not a substitute for a gateway limiter if this scaled out.
 - **Deployment** — Docker multi-stage (Node builds the frontend, Python serves it) behind
-  gunicorn, with GitHub Actions gating the release: lint, tests and a Docker build must all pass
-  before the deploy is triggered. On a 512MB free instance, one worker with threads keeps a
-  single copy of the ONNX model resident.
+  gunicorn, live on Render's free tier at https://lumen-qa.onrender.com. `render.yaml` is the
+  blueprint (the API key stays a Render secret, never in git), and Render's own auto-deploy is
+  deliberately off: GitHub Actions gates the release, calling the Render deploy hook only after
+  lint, tests and a Docker build have all passed on `main` — a red build can't reach the public
+  URL. On a 512MB free instance, one worker with threads keeps a single copy of the ONNX model
+  resident.
 
 Worth being explicit about the trade: this is more surface area than the brief asked for, and
 more than I'd add if the goal were purely to demonstrate the retrieval slice. The core is still
